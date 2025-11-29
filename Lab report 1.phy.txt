@@ -1,0 +1,112 @@
+import pandas as pd
+import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import accuracy_score, confusion_matrix, precision_score, recall_score, f1_score
+
+# --- Configuration and Data Loading ---
+# Replace 'your_data.csv' with the actual file name of your dataset
+# It's crucial to ensure your dataset is in the same directory or provide the full path.
+try:
+    df = pd.read_csv('diabetes.csv')
+except FileNotFoundError:
+    print("Error: The file 'diabetes.csv' was not found.")
+    print("Please ensure the dataset is in the correct path and rename it if necessary.")
+    exit()
+
+print("Initial data shape:", df.shape)
+
+# Define features where a zero value is biologically implausible and needs imputation
+imputation_features = ['Glucose', 'BloodPressure', 'SkinThickness', 'Insulin', 'BMI']
+
+# --- 1. Data Preprocessing (Imputation) ---
+
+print("\n--- 1. Preprocessing: Imputing Zero Values ---")
+
+for col in imputation_features:
+    # Use median for skewed features like Insulin and SkinThickness, and mean for others.
+    # We'll use median for all as a robust choice against outliers, unless mean is specified.
+    if col in ['Insulin', 'SkinThickness', 'BMI']:
+        imputation_value = df[col].median()
+        imputation_type = "Median"
+    else:
+        imputation_value = df[col].mean()
+        imputation_type = "Mean"
+
+    # Replace zeros with the calculated aggregate
+    df[col] = df[col].replace(0, imputation_value)
+    print(f"Replaced zeros in '{col}' with column {imputation_type} ({imputation_value:.2f})")
+
+# --- 2. Data Preprocessing (Specific Instruction Replacements) ---
+
+print("\n--- 2. Preprocessing: Specific Replacements ---")
+
+# a) Replace the first row's glucose value with the maximum from the glucose column
+max_glucose = df['Glucose'].max()
+df.loc[0, 'Glucose'] = max_glucose
+print(f"Replaced glucose value of the first row (index 0) with max glucose: {max_glucose:.2f}")
+
+# b) For records with the lowest age, replace their glucose values with the minimum from the column
+min_age = df['Age'].min()
+min_glucose = df['Glucose'].min()
+
+# Identify rows with the minimum age
+lowest_age_indices = df[df['Age'] == min_age].index
+
+# Replace their glucose values
+df.loc[lowest_age_indices, 'Glucose'] = min_glucose
+print(f"Replaced glucose values for all records with min age ({min_age}) with min glucose: {min_glucose:.2f}")
+
+# --- 3. Model Preparation ---
+
+# Separate features (X) and target (y)
+X = df.drop('Outcome', axis=1)
+y = df['Outcome']
+
+# Split data into training and testing sets (80% train, 20% test is common)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.20, random_state=42)
+
+print(f"\nTraining set size: {len(X_train)} records")
+print(f"Testing set size: {len(X_test)} records")
+
+# --- 4. Linear Regression Model Training and Prediction ---
+
+print("\n--- 4. Model Training & Prediction ---")
+
+# Initialize the Linear Regression model
+model = LinearRegression()
+
+# Train the model
+model.fit(X_train, y_train)
+
+# Make predictions on the test set
+y_pred_raw = model.predict(X_test)
+
+# Crucial step for classification: Round predictions to the nearest integer (0 or 1)
+y_pred_classified = np.round(y_pred_raw).astype(int)
+
+# Ensure predictions are strictly 0 or 1 (Linear Regression can predict outside this range)
+y_pred_classified[y_pred_classified < 0] = 0
+y_pred_classified[y_pred_classified > 1] = 1
+
+# --- 5. Model Evaluation ---
+
+print("\n--- 5. Model Evaluation ---")
+
+# Calculate evaluation metrics
+accuracy = accuracy_score(y_test, y_pred_classified)
+conf_matrix = confusion_matrix(y_test, y_pred_classified)
+precision = precision_score(y_test, y_pred_classified, zero_division=0)
+recall = recall_score(y_test, y_pred_classified, zero_division=0)
+f1 = f1_score(y_test, y_pred_classified, zero_division=0)
+
+print(f"Accuracy: {accuracy:.4f}")
+print(f"Precision: {precision:.4f}")
+print(f"Recall: {recall:.4f}")
+print(f"F1-Score: {f1:.4f}")
+
+print("\nConfusion Matrix:")
+print(conf_matrix)
+print("\n(Note: The Confusion Matrix layout is: [[TN, FP], [FN, TP]])")
+
+# --- End of Script ---
